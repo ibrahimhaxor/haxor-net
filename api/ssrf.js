@@ -61,7 +61,7 @@ module.exports = async function handler(req, res) {
   // One-line log → Vercel dashboard Functions logs
   console.log(JSON.stringify(hit));
 
-  // Push every SSRF/XSS callback to Telegram AND Slack immediately
+  // Push every SSRF/XSS callback to Telegram AND Slack (await so ack proves delivery)
   const plain = [
     "🚨 SSRF_HIT " + hit.ts,
     "marker: " + marker,
@@ -85,9 +85,11 @@ module.exports = async function handler(req, res) {
     "q: " + JSON.stringify(hit.query),
     "body: " + (hit.bodyPreview || "(empty)"),
   ];
-  // fire-and-forget so response is not blocked
-  sendTelegram(tgLines.join("\n")).catch(() => {});
-  sendSlack(plain).catch(() => {});
+  const [tg, sl] = await Promise.all([
+    sendTelegram(tgLines.join("\n")).catch(() => ({ ok: false })),
+    sendSlack(plain).catch(() => ({ ok: false })),
+  ]);
+  hit.notify = { telegram: !!tg.ok, slack: !!sl.ok, slackStatus: sl.status || sl.error || null };
 
   // Optional: if ?fmt=html return HTML (some SSRF fetchers render previews)
   const fmt = (url.searchParams.get("fmt") || "").toLowerCase();
@@ -142,6 +144,7 @@ module.exports = async function handler(req, res) {
     ip: hit.ip,
     method: hit.method,
     seen: true,
+    notify: hit.notify || null,
     note: "Full headers/body in Vercel Functions logs",
   });
 };
