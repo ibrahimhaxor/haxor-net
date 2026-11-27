@@ -3,6 +3,7 @@
 // Unique path: /ssrf/<marker>  e.g. /ssrf/kyc-url-20261125
 
 const { sendTelegram } = require("./tg");
+const { sendSlack } = require("./slack");
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -60,7 +61,19 @@ module.exports = async function handler(req, res) {
   // One-line log → Vercel dashboard Functions logs
   console.log(JSON.stringify(hit));
 
-  // Push every SSRF callback to Telegram immediately
+  // Push every SSRF/XSS callback to Telegram AND Slack immediately
+  const plain = [
+    "🚨 SSRF_HIT " + hit.ts,
+    "marker: " + marker,
+    hit.method + " " + hit.path,
+    "ip: " + hit.ip,
+    "host: " + hit.host,
+    "ua: " + (hit.headers["user-agent"] || "-"),
+    "src: " + (hit.headers.referer || hit.headers.origin || "-"),
+    "q: " + JSON.stringify(hit.query),
+    "body: " + (hit.bodyPreview || "(empty)"),
+    "self_ip=105.120.12.35 (ignore selftests)",
+  ].join("\n");
   const tgLines = [
     "🚨 <b>SSRF_HIT</b> " + hit.ts,
     "marker: <code>" + marker + "</code>",
@@ -74,6 +87,7 @@ module.exports = async function handler(req, res) {
   ];
   // fire-and-forget so response is not blocked
   sendTelegram(tgLines.join("\n")).catch(() => {});
+  sendSlack(plain).catch(() => {});
 
   // Optional: if ?fmt=html return HTML (some SSRF fetchers render previews)
   const fmt = (url.searchParams.get("fmt") || "").toLowerCase();

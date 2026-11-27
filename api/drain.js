@@ -2,6 +2,7 @@
 // Configure in Vercel: Project Settings → Log Drains → POST https://<domain>/api/drain
 // (Pro/Enterprise; Hobby has no log drains — SSRF/exfil still push via function code.)
 const { sendTelegram } = require("./tg");
+const { sendSlack } = require("./slack");
 
 async function readBody(req) {
   if (req.method === "GET" || req.method === "HEAD") return "";
@@ -64,6 +65,12 @@ module.exports = async function handler(req, res) {
 
   const text = body ? summarizeDrain(body) : " empty drain ping";
   const tg = await sendTelegram(text);
+  const sl = await sendSlack(text.replace(/<\/?b>/g, "").replace(/<code>|<\/code>/g, "`"));
 
-  return res.status(200).json({ ok: true, forwarded: tg.ok, rows: body ? body.length : 0 });
+  return res.status(200).json({
+    ok: true,
+    forwarded: tg.ok,
+    slack: sl.ok,
+    rows: body ? body.length : 0,
+  });
 };

